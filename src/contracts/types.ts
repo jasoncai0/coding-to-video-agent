@@ -15,6 +15,7 @@ export type ReasoningTier = "fast" | "standard" | "pro";
 export type EngineType = "web2d" | "webgl3d" | "blender3d";
 export type EngineHint = "auto" | EngineType;
 export type ExportFormat = "mp4" | "webm_alpha";
+export type CreationMode = "visual_scene" | "template_deck";
 
 export type TaskState =
   | "INIT"
@@ -140,12 +141,14 @@ export interface SceneSpec {
 export interface TimelineSpec {
   taskId: string;
   engine: EngineType;
+  creationMode: CreationMode;
   reasoningTier: ReasoningTier;
   width: number;
   height: number;
   fps: number;
   durationSec: number;
   transparentBackground: boolean;
+  goal: string;
   voiceoverAudioPath?: string;
   subtitles?: WordTimestamp[];
   brandTokens: {
@@ -172,6 +175,7 @@ export interface VideoProjectSnapshot {
   engine: EngineType;
   spec: TimelineSpec;
   rootHtml: string;
+  renderBody?: string;
   editableVars: EditableVar[];
   createdAt: string;
 }
@@ -199,6 +203,7 @@ export interface DiagnosticReport {
 /** M6 Delivery Payload to Main Agent & CRDT Canvas */
 export interface VideoDeliveryPayload {
   taskId: string;
+  traceId?: string;
   nodeId: string;
   state: TaskState;
   engineUsed: EngineType;
@@ -221,6 +226,17 @@ export interface VideoDeliveryPayload {
     latencyMs?: number;
     totalTokens?: number;
   };
+  wikiAsset?: {
+    synced: boolean;
+    syncStatus: "SYNCED" | "LOCAL_FALLBACK";
+    wikiUrl?: string;
+    nodeId?: number;
+    slug: string;
+    parentId?: number;
+    derivedFromSlugs: string[];
+    lineageEdges: Array<{ linkType: "DERIVED_FROM" | "REFERENCES"; targetSlug: string }>;
+    error?: string;
+  };
   exports?: Partial<Record<ExportFormat, string>>;
 }
 
@@ -234,4 +250,14 @@ export interface CreditFreezeRecord {
   refundedCredits: number;
   status: "FROZEN" | "SETTLED" | "REFUNDED";
   updatedAt: string;
+}
+
+export interface TaskProgressEvent {
+  taskId: string;
+  stage: TaskState;
+  percent: number;
+  label: string;
+  detail?: string;
+  elapsedMs: number;
+  at: string;
 }

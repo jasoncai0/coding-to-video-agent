@@ -1,5 +1,6 @@
 import type {
   AudioTimelineAnchor,
+  CreationMode,
   EditableVar,
   EngineType,
   SceneSpec,
@@ -160,11 +161,25 @@ export class SpecPlanner {
     return "web2d";
   }
 
+  classifyCreationMode(goal: string, engine: EngineType): CreationMode {
+    if (engine !== "web2d") return "template_deck";
+    const g = goal.toLowerCase();
+    const deckKeywords = [
+      "发布", "预告片", "品牌", "数据", "图表", "chart", "cli", "mcp",
+      "代码", "指标", "广告", "ppt", "演示", "宣传片", "kpi", "引擎", "测试",
+    ];
+    if (deckKeywords.some((k) => g.includes(k))) {
+      return "template_deck";
+    }
+    return "visual_scene";
+  }
+
   plan(
     ctx: AssembledContext,
     audio: AudioTimelineAnchor & { voiceoverAudioPath?: string }
   ): TimelineSpec {
     const engine = this.selectEngine(ctx);
+    const creationMode = this.classifyCreationMode(ctx.task.goal, engine);
     const { width, height, fps, durationSec, transparentBackground } = ctx.task.constraints;
     const cuts = audio.recommendedSceneCutsSec;
 
@@ -227,13 +242,20 @@ export class SpecPlanner {
       },
     ];
 
-    const editableVars: EditableVar[] = [
-      { key: "headline", label: "主标题", type: "text", value: headline, sceneId: "scene_01_intro" },
-      { key: "metricValue", label: "核心指标", type: "text", value: metricValue, sceneId: "scene_02_metric" },
-      { key: "metricLabel", label: "指标说明", type: "text", value: metricLabel, sceneId: "scene_02_metric" },
-      { key: "ctaText", label: "行动号召 (CTA)", type: "text", value: ctaText, sceneId: "scene_03_cta" },
-      { key: "accentColor", label: "品牌强调色", type: "color", value: accentColor, sceneId: "global" },
-    ];
+    const editableVars: EditableVar[] =
+      creationMode === "visual_scene"
+        ? [
+            { key: "headline", label: "角标标题", type: "text", value: headline, sceneId: "scene_01_intro" },
+            { key: "accentColor", label: "主题强调色", type: "color", value: accentColor, sceneId: "global" },
+            { key: "speed", label: "动画速率", type: "number", value: humanVars.speed?.after ?? "1.0", sceneId: "global" },
+          ]
+        : [
+            { key: "headline", label: "主标题", type: "text", value: headline, sceneId: "scene_01_intro" },
+            { key: "metricValue", label: "核心指标", type: "text", value: metricValue, sceneId: "scene_02_metric" },
+            { key: "metricLabel", label: "指标说明", type: "text", value: metricLabel, sceneId: "scene_02_metric" },
+            { key: "ctaText", label: "行动号召 (CTA)", type: "text", value: ctaText, sceneId: "scene_03_cta" },
+            { key: "accentColor", label: "品牌强调色", type: "color", value: accentColor, sceneId: "global" },
+          ];
 
     const verificationSampleTimesSec = scenes.map((s) =>
       Number((s.startSec + s.durationSec * 0.5).toFixed(3))
@@ -242,12 +264,14 @@ export class SpecPlanner {
     return {
       taskId: ctx.task.taskId,
       engine,
+      creationMode,
       reasoningTier: ctx.task.reasoningTier,
       width,
       height,
       fps,
       durationSec,
       transparentBackground: Boolean(transparentBackground),
+      goal: ctx.task.goal,
       voiceoverAudioPath: audio.voiceoverAudioPath,
       subtitles: audio.wordTimestamps,
       brandTokens: {

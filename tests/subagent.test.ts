@@ -4,6 +4,7 @@ import { TaskStateMachine } from "../src/contracts/state-machine.js";
 import type { VideoTaskSpec } from "../src/contracts/types.js";
 import { handleMcpRequest } from "../src/mcp-server.js";
 import { check, grade } from "../src/eval/types.js";
+import { redactSecrets, TraceStore } from "../src/observability/trace-store.js";
 import { createLlmProvider, extractJsonObject } from "../src/providers/llm-provider.js";
 import { MOTION_REGISTRY, searchRegistry } from "../src/registry/components.js";
 import { CodingToVideoSubAgent } from "../src/subagent.js";
@@ -168,4 +169,65 @@ test("Tempo-style grade() enforces weighted average and caps critical failure at
   assert.equal(critFail.criticalFailure, true);
   assert.equal(critFail.score, 59);
   assert.equal(critFail.status, "failed");
+});
+
+test("TraceStore records Session/Turn/Step hierarchy and redacts secrets", async () => {
+  const store = new TraceStore(":memory:");
+  try {
+    const { traceId } = await store.runTurn(
+      { sessionId: "sess_1", turnId: "turn_1", name: "Turn Test", input: { apiKey: "sk-1234567890abcdef" } },
+      async () => {
+        await store.runSpan({ name: "M2 Plan", kind: "step", input: { note: "Bearer supersecrettoken123" } }, async () => ({
+          ok: true,
+        }));
+        return { done: true };
+      }
+    );
+    const detail = store.getTraceDetail(traceId);
+    assert.ok(detail);
+    assert.equal(detail.summary.sessionId, "sess_1");
+    assert.equal(detail.summary.turnId, "turn_1");
+    assert.equal(detail.spans.length, 2);
+    assert.equal((detail.spans[0].input as { apiKey: string }).apiKey, "[REDACTED]");
+    assert.equal((detail.spans[1].input as { note: string }).note, "[REDACTED]");
+    assert.equal(redactSecrets("key=sk-abcdef12345678"), "key=[REDACTED]");
+  } finally {
+    store.close();
+  }
+});
+
+test("M4 L1 catches truncated/invalid JS syntax without crashing so self-healing can trigger", async () => {
+  const agent = new CodingToVideoSubAgent();
+  const ctx = agent.contextAdapter.assemble(makeTask());
+  const audio = await agent.audioPipeline.prepare(ctx.task.audioConfig, 6);
+  const spec = agent.specPlanner.plan(ctx, audio);
+  const snap = agent.codegen.generate(spec);
+
+  const truncated = {
+    ...snap,
+    rootHtml: snap.rootHtml.replace("window.__seekTo(0);", "ctx.fillStyle = 'rgba(255"),
+  };
+  const report = await agent.verifier.verify(truncated, { skipBrowser: true });
+  assert.equal(report.l1Passed, false);
+  assert.ok(report.issues.some((i) => i.code === "JS_SYNTAX_ERROR"));
+});
+
+test("M6 AssetWikiBridge preserves multi-turn DERIVED_FROM lineage chain", async () => {
+  const agent = new CodingToVideoSubAgent();
+  const d1 = await agent.runTask(
+    makeTask({ taskId: "vt_wiki_t1", targetNodeId: "node_wiki_chain" }),
+    { skipBrowserVerify: true, useLiveLlm: false }
+  );
+  assert.ok(d1.wikiAsset?.slug);
+
+  const d2 = await agent.runTask(
+    makeTask({ taskId: "vt_wiki_t2", targetNodeId: "node_wiki_chain", mode: "iterate" }),
+    { skipBrowserVerify: true, useLiveLlm: false }
+  );
+  assert.ok(d2.wikiAsset?.derivedFromSlugs.includes(d1.wikiAsset!.slug));
+  assert.ok(
+    d2.wikiAsset?.lineageEdges.some(
+      (e) => e.linkType === "DERIVED_FROM" && e.targetSlug === d1.wikiAsset!.slug
+    )
+  );
 });

@@ -11,7 +11,8 @@
     "debug:deepseek": "tsx src/debug-deepseek.ts",
     "eval": "tsx src/eval/eval-cli.ts",
     "eval:live": "tsx src/eval/eval-cli.ts --live",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/subagent.test.ts",
+    "test:e2e": "tsx --test tests/e2e.test.ts"
   },
   "dependencies": {
     "playwright-core": "^1.52.0"
