@@ -1,0 +1,24 @@
+{
+  "name": "coding-to-video-agent",
+  "version": "0.1.0",
+  "description": "Coding-to-Video Design Sub-Agent (v2 Architecture MVP): Deterministic Web2D Video Codegen, L1/L2/L3 Verification, CRDT Canvas Bridge, and FFmpeg MP4/WebM-Alpha Export",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/server.ts",
+    "mcp": "tsx src/mcp-server.ts",
+    "demo": "tsx src/cli-demo.ts",
+    "debug:deepseek": "tsx src/debug-deepseek.ts",
+    "eval": "tsx src/eval/eval-cli.ts",
+    "eval:live": "tsx src/eval/eval-cli.ts --live",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "playwright-core": "^1.52.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}
