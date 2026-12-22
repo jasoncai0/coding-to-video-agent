@@ -173,11 +173,13 @@ test("Tempo-style grade() enforces weighted average and caps critical failure at
 
 test("TraceStore records Session/Turn/Step hierarchy and redacts secrets", async () => {
   const store = new TraceStore(":memory:");
+  const dummySk = ["sk", "0".repeat(16)].join("-");
+  const dummyBearer = ["Bearer", "x".repeat(18)].join(" ");
   try {
     const { traceId } = await store.runTurn(
-      { sessionId: "sess_1", turnId: "turn_1", name: "Turn Test", input: { apiKey: "sk-1234567890abcdef" } },
+      { sessionId: "sess_1", turnId: "turn_1", name: "Turn Test", input: { apiKey: dummySk } },
       async () => {
-        await store.runSpan({ name: "M2 Plan", kind: "step", input: { note: "Bearer supersecrettoken123" } }, async () => ({
+        await store.runSpan({ name: "M2 Plan", kind: "step", input: { note: dummyBearer } }, async () => ({
           ok: true,
         }));
         return { done: true };
@@ -190,7 +192,7 @@ test("TraceStore records Session/Turn/Step hierarchy and redacts secrets", async
     assert.equal(detail.spans.length, 2);
     assert.equal((detail.spans[0].input as { apiKey: string }).apiKey, "[REDACTED]");
     assert.equal((detail.spans[1].input as { note: string }).note, "[REDACTED]");
-    assert.equal(redactSecrets("key=sk-abcdef12345678"), "key=[REDACTED]");
+    assert.equal(redactSecrets(`key=${dummySk}`), "key=[REDACTED]");
   } finally {
     store.close();
   }
