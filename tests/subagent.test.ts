@@ -232,4 +232,10 @@ test("M6 AssetWikiBridge preserves multi-turn DERIVED_FROM lineage chain", async
       (e) => e.linkType === "DERIVED_FROM" && e.targetSlug === d1.wikiAsset!.slug
     )
   );
+
+  // Verify explicit artifact slug / nodeId extraction
+  const r1 = agent.wikiBridge.extractReferencedArtifactRef("在 artifact-65552916 这一版的基础上，修改成白天");
+  assert.deepEqual(r1, { slug: "artifact-65552916" });
+  const r2 = agent.wikiBridge.extractReferencedArtifactRef("基于资产 #88 改成晴天");
+  assert.deepEqual(r2, { nodeId: 88 });
 });

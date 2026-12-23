@@ -168,9 +168,51 @@ export class CodingToVideoSubAgent {
             : this.llmProvider;
           const previousNode =
             task.mode === "iterate" ? this.crdtBridge.getNode(task.targetNodeId) : undefined;
-          const previousSnapshot = previousNode
+          let previousSnapshot = previousNode
             ? this.crdtBridge.getSnapshot(previousNode.snapshotId)
             : undefined;
+          let explicitDerivedFromSlug: string | undefined;
+
+          // M1.5: If user explicitly referenced an AssetWiki artifact (e.g. "在 artifact-65552916 这一版的基础上"),
+          // resolve that exact artifact's code from local cache or live AssetWiki L2 instead of blindly using latest turn!
+          const explicitRef = this.wikiBridge.extractReferencedArtifactRef(task.goal);
+          if (explicitRef) {
+            const resolved = await this.traceStore.runSpan(
+              {
+                name: `M1.5 溯源拉取指定基础资产 (${explicitRef.slug ?? `#${explicitRef.nodeId}`})`,
+                kind: "step",
+                input: explicitRef,
+              },
+              () =>
+                this.wikiBridge.resolveArtifactSource(
+                  explicitRef,
+                  this.traceStore.currentContext?.traceId
+                )
+            );
+            if (resolved) {
+              explicitDerivedFromSlug = resolved.slug;
+              if (resolved.localSnapshotId) {
+                const localSnap = this.crdtBridge.getSnapshot(resolved.localSnapshotId);
+                if (localSnap) previousSnapshot = localSnap;
+              } else if (resolved.renderBody) {
+                // Hydrate a synthetic base snapshot from live AssetWiki L2 code block
+                previousSnapshot = {
+                  snapshotId: `wiki_${resolved.slug}`,
+                  taskId: task.taskId,
+                  engine: "web2d",
+                  spec: {
+                    ...this.specPlanner.plan(ctx, audioAnchor),
+                    creationMode: "visual_scene",
+                  },
+                  rootHtml: "",
+                  renderBody: resolved.renderBody,
+                  editableVars: [],
+                  createdAt: new Date().toISOString(),
+                };
+              }
+            }
+          }
+
           const prelimSpec = this.specPlanner.plan(ctx, audioAnchor);
           // Preserve visual_scene mode when iterating on an existing visual_scene snapshot
           const isVisualScene =
@@ -372,6 +414,7 @@ export class CodingToVideoSubAgent {
                 delivery: d,
                 canvasNodeId: task.targetNodeId,
                 previousSnapshotId: previousSnapshot?.snapshotId,
+                explicitDerivedFromSlug,
               })
           );
 

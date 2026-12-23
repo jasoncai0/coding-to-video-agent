@@ -371,6 +371,7 @@ function renderStudioShellHtml(defaultThreadId: string, defaultTaskId: string): 
       <button class="nav-tab" id="tab-traces">Trace 追踪 (Langfuse)</button>
     </div>
     <div class="meta-pills">
+      <span class="pill" id="wiki-pill">AssetWiki: -</span>
       <span class="pill" id="engine-pill">engine: web2d</span>
       <span class="pill" id="llm-pill">llm: detecting</span>
       <span class="pill ready" id="state-pill">PREVIEW_READY</span>
@@ -571,7 +572,7 @@ function renderStudioShellHtml(defaultThreadId: string, defaultTaskId: string): 
           const wikiLine = m.wikiSlug
             ? '<div style="margin-top:6px;font-size:11px;color:#94a3b8;">AssetWiki: ' +
               (m.wikiSynced
-                ? '<span style="color:#34d399;font-weight:600;">已入库 #' + m.wikiNodeId + '</span>'
+                ? '<span style="color:#34d399;font-weight:700;">#' + m.wikiNodeId + ' · ' + escapeHtml(m.wikiSlug) + '</span>'
                 : '<span style="color:#fbbf24;">本地血缘 (' + escapeHtml(m.wikiSlug) + ')</span>') +
               (m.derivedFromSlugs && m.derivedFromSlugs.length
                 ? ' · 血缘 ← ' + escapeHtml(m.derivedFromSlugs.join(', '))
@@ -585,6 +586,7 @@ function renderStudioShellHtml(defaultThreadId: string, defaultTaskId: string): 
               wikiLine +
               '<div class="msg-actions">' +
                 (m.taskId ? '<button class="mini-btn" data-preview-task="' + escapeHtml(m.taskId) + '" data-turn="' + m.turnIndex + '">预览此版 (v' + m.turnIndex + ')</button>' : '') +
+                (m.wikiSlug ? '<button class="mini-btn" data-branch-slug="' + escapeHtml(m.wikiSlug) + '">基于此资产改</button>' : '') +
                 (m.traceId ? '<button class="mini-btn" data-open-trace="' + escapeHtml(m.traceId) + '">查看 Trace</button>' : '') +
                 (m.wikiSynced && m.wikiUrl ? '<a class="mini-btn" style="text-decoration:none;" target="_blank" href="' + escapeHtml(m.wikiUrl) + '">打开 AssetWiki ↗</a>' : '') +
               '</div>' +
@@ -594,6 +596,14 @@ function renderStudioShellHtml(defaultThreadId: string, defaultTaskId: string): 
       }
       box.querySelectorAll('[data-preview-task]').forEach((btn) => {
         btn.onclick = () => loadSession(btn.getAttribute('data-preview-task'), 'Turn #' + btn.getAttribute('data-turn'));
+      });
+      box.querySelectorAll('[data-branch-slug]').forEach((btn) => {
+        btn.onclick = () => {
+          const slug = btn.getAttribute('data-branch-slug');
+          const inp = document.getElementById('goal-input');
+          inp.value = '在 ' + slug + ' 这一版的基础上，';
+          inp.focus();
+        };
       });
       box.querySelectorAll('[data-open-trace]').forEach((btn) => {
         btn.onclick = () => {
@@ -621,8 +631,16 @@ function renderStudioShellHtml(defaultThreadId: string, defaultTaskId: string): 
       box.style.height = (720 * scale) + 'px';
       frame.src = '/preview/' + d.projectSnapshotId;
 
+      const wikiTag = d.wikiAsset?.synced
+        ? ('AssetWiki #' + d.wikiAsset.nodeId + ' · ' + d.wikiAsset.slug)
+        : (d.wikiAsset?.slug ? ('本地资产 ' + d.wikiAsset.slug) : 'AssetWiki: -');
+      const wikiPill = document.getElementById('wiki-pill');
+      wikiPill.textContent = wikiTag;
+      wikiPill.className = 'pill' + (d.wikiAsset?.synced ? ' ready' : '');
+
       if (versionLabel) {
-        document.getElementById('active-version-label').textContent = '当前预览：' + versionLabel + ' (' + d.projectSnapshotId.slice(0, 18) + ')';
+        document.getElementById('active-version-label').textContent =
+          '当前预览：' + versionLabel + ' · ' + wikiTag;
       }
       document.getElementById('engine-pill').textContent = 'engine: ' + d.engineUsed;
       document.getElementById('llm-pill').textContent = d.llmTrace?.usedLiveLlm
